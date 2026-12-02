@@ -1,0 +1,86 @@
+<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Boj o Prahu</title>
+<link rel="manifest" href="/static/manifest.json"><meta name="theme-color" content="#f5b700">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#eef0f2;--fg:#14181d;--cd:#fff;--bd:#d3d8de}
+@media(prefers-color-scheme:dark){:root{--bg:#12161b;--fg:#eceff2;--cd:#1b2128;--bd:#323a44}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--fg);padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+main,section{padding:12px;max-width:640px;margin:auto}h1{font-size:2rem;letter-spacing:-.02em;margin:.4em 0}
+#map{height:52vh;border-radius:8px;border:1px solid var(--bd)}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:.9rem}td,th{padding:6px 4px;border-bottom:1px solid var(--bd);text-align:left}
+i{display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:6px}
+article{background:var(--cd);border:1px solid var(--bd);border-radius:10px;padding:12px;margin:10px 0}
+button{font:inherit;font-weight:600;padding:10px 14px;border:0;border-radius:8px;background:#f5b700;color:#14181d;min-height:44px}
+button.ghost{background:transparent;border:1px solid var(--bd);color:var(--fg)}
+input,select,textarea{font:inherit;width:100%;padding:10px;margin:4px 0 10px;border:1px solid var(--bd);border-radius:8px;background:var(--cd);color:var(--fg)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.m{color:#6b7480;font-size:.85rem}.own{font-weight:700;background:rgba(245,183,0,.22)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--fg);border-radius:0;font-size:.8rem}nav button.on{box-shadow:inset 0 3px #f5b700}
+dialog{width:min(92vw,420px);border-radius:12px;border:1px solid var(--bd);background:var(--cd);color:var(--fg)}
+.ev{margin:6px 0;padding-bottom:6px;border-bottom:1px solid var(--bd)}[hidden]{display:none!important}
+label{display:block;margin-top:6px}@keyframes pop{0%{transform:scale(.94);box-shadow:0 0 0 4px #f5b700}100%{transform:scale(1)}}article.new{border:2px solid #f5b700;background:rgba(245,183,0,.1);animation:pop .4s ease-out}.tag{float:right;background:#f5b700;color:#14181d;font-size:.75rem;font-weight:800;padding:2px 7px;border-radius:6px}</style></head><body>
+<main id="login" hidden><h1>Boj o Prahu</h1><form id="lf"><input id="nm" placeholder="Tvoje jméno" required><select id="tm"></select><input id="pn" placeholder="PIN týmu" inputmode="numeric" required><button>Vstoupit do hry</button></form><p class="m"><a href="/admin">Správa hry</a></p></main>
+<main id="app" hidden>
+<section id="t-map"><p id="end"></p><div id="map"></div><div id="rank"></div></section>
+<section id="t-hand" hidden></section><section id="t-mx" hidden></section><section id="t-feed" hidden><div class="row" style="margin-bottom:10px"><button class="ghost" onclick="if(confirm('Odhlásit z týmu?')){S={adm:S.adm,seen:null};save();refresh()}">Změnit tým</button><button class="ghost" onclick="location.href='/admin'">Admin</button></div><div id="fl"></div></section>
+<nav><button data-t="map" class="on">🗺️<br>Mapa</button><button data-t="hand">🃏<br>Naše ruka</button><button data-t="mx">📊<br>Matice</button><button data-t="feed">📣<br>Aktivita</button></nav></main>
+<main id="adm" hidden></main><dialog id="dlg"></dialog>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const $=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S=JSON.parse(localStorage.s||'{}'),ST,HD,map,lay={},GJ,off=0,meM,meC;const ADMIN=location.pathname=='/admin';
+const save=()=>localStorage.s=JSON.stringify(S);
+async function api(p,m='GET',b){const r=await fetch('/api/'+p,{method:m,headers:{'Content-Type':'application/json','X-Team':S.team||'','X-Pin':S.pin||'','X-Admin':S.adm||''},body:b?JSON.stringify(b):undefined});const j=await r.json().catch(()=>({}));if(!r.ok){alert(j.detail||'Chyba '+r.status);throw j}return j}
+const tc=id=>ST.teams.find(t=>t.id==id)||{name:'?',color:'#888'};
+const hm=ts=>new Date(ts*1000).toLocaleTimeString('cs',{hour:'2-digit',minute:'2-digit'});
+const fmt=s=>Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
+const pip=(x,y,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>y)!=(r[j][1]>y)&&x<(r[j][0]-r[i][0])*(y-r[i][1])/(r[j][1]-r[i][1])+r[i][0])c=!c;return c};
+const inF=(f,x,y)=>{const g=f.geometry,P=g.type=='Polygon'?[g.coordinates]:g.coordinates;return P.some(p=>pip(x,y,p[0])&&!p.slice(1).some(h=>pip(x,y,h)))};
+function where(y,x){if(GJ){const f=GJ.features.find(f=>inF(f,x,y));if(f)return f.properties.n}let b,m=1e9;ST.districts.forEach(d=>{const k=(d.lat-y)**2+((d.lon-x)*.64)**2;if(k<m){m=k;b=d.n}});return b}
+async function refresh(){ST=await api('state');off=ST.now*1000-Date.now();if(ADMIN)return adminRender();
+ if(!S.team){$('#tm').innerHTML=ST.teams.map(t=>`<option value="${t.id}">${E(t.name)}</option>`).join('');$('#login').hidden=false;$('#app').hidden=true;return}
+ try{HD=await api('hand');const ids=HD.cards.map(c=>c.id);S.seen=S.seen?S.seen.filter(x=>ids.includes(x)):ids;save()}catch{S={};save();return refresh()}
+ $('#login').hidden=true;$('#app').hidden=false;render()}
+function popup(n){const d=ST.districts.find(d=>d.n==n);return `<b>Praha ${n}</b> (${d.area} km²)<br>`+ST.teams.map(t=>`${E(t.name)}: ${d.pts[t.id]||0}`).join('<br>')+'<br><small>'+ST.log.filter(l=>l.n==n).slice(0,5).map(l=>E(l.txt)).join('<br>')+'</small>'}
+function drawMap(){
+ if(!map){map=L.map('map').setView([50.07,14.43],11);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+  if(GJ)L.geoJSON(GJ,{onEachFeature:(f,l)=>{lay[f.properties.n]=l;l.bindPopup(()=>popup(f.properties.n)).bindTooltip(String(f.properties.n),{permanent:true,direction:'center',className:'dl'})}}).addTo(map);
+  else ST.districts.forEach(d=>{const l=L.circle([d.lat,d.lon],{radius:Math.sqrt(d.area/Math.PI)*1000}).addTo(map);lay[d.n]=l;l.bindPopup(()=>popup(d.n)).bindTooltip(String(d.n),{permanent:true,direction:'center'})});locMap()}
+ ST.districts.forEach(d=>{const c=d.owner?tc(d.owner).color:'#888';lay[d.n]?.setStyle({color:c,fillColor:c,fillOpacity:.45,weight:2})})}
+function render(){drawMap();
+ const R=[...ST.teams].sort((a,b)=>b.count-a.count||b.area-a.area);
+ $('#rank').innerHTML='<table><tr><th>Tým<th>Území<th>km²<th>Obvody</tr>'+R.map(t=>`<tr><td><i style="background:${t.color}"></i>${E(t.name)}<td>${t.count}<td>${t.area}<td>${t.owned.join(', ')||'–'}</tr>`).join('')+'</table>';
+ const me=tc(S.team);
+ $('#t-hand').innerHTML=`<h2 style="color:${me.color}">${E(me.name)}</h2><p id="cd"></p><div class="row"><button class="ghost" onclick="mull()">Vyměnit celou ruku</button></div>`+HD.cards.map(c=>{const nw=!(S.seen||[]).includes(c.id);return `<article class="${nw?'new':''}"><h3>${nw?'<span class="tag">NOVÁ</span>':''}${E(c.title)}</h3><p>${E(c.descr)}</p><p class="m">${E(c.cat)} · ${c.var?'body podle domluvy':'+'+c.pts+' b.'}</p><div class="row"><button onclick="done(${c.id})">Splnit úkol</button><button class="ghost" onclick="disc(${c.id})">Zahodit kartu</button>${nw?'<button class="ghost" onclick="S.seen.push('+c.id+');save();render()">OK</button>':''}</div></article>`}).join('');
+ $('#t-mx').innerHTML='<table><tr><th>Praha<th>km²'+ST.teams.map(t=>`<th style="color:${t.color}">${E(t.name)}`).join('')+'</tr>'+ST.districts.map(d=>{const mx=Math.max(0,...Object.values(d.pts));return `<tr><td>${d.n}<td>${d.area}`+ST.teams.map(t=>{const p=d.pts[t.id]||0;return `<td class="${d.owner==t.id?'own':''}">${p}${d.owner==t.id||!mx?'':` <small>−${mx-p+1}</small>`}`}).join('')+'</tr>'}).join('')+'</table><p class="m">Malé číslo = kolik bodů chybí do vedení.</p>';
+ $('#fl').innerHTML=ST.log.map(l=>`<p class="ev">${hm(l.ts)} – ${E(l.txt)}</p>`).join('')||'<p>Zatím se nic nestalo.</p>';tick()}
+function tick(){const n=(Date.now()+off)/1000;if($('#cd'))$('#cd').textContent=HD&&HD.cool>n?'Cooldown: '+fmt(HD.cool-n):'';if($('#end')&&ST?.cfg.end)$('#end').textContent=ST.cfg.end>n?'Do konce hry: '+fmt(ST.cfg.end-n):'Hra skončila'}
+function done(id){const c=HD.cards.find(c=>c.id==id);$('#dlg').innerHTML=`<form method="dialog"><h3>${E(c.title)}</h3><label>Praha<select id="dn">${[...Array(22)].map((_,i)=>`<option>${i+1}</option>`).join('')}</select></label><button type="button" class="ghost" onclick="gps()">Zjistit podle GPS</button><label>Body<input id="dp" type="number" min="0" value="${c.pts}"></label><label>Poznámka<input id="dt" maxlength="140"></label><div class="row"><button type="button" onclick="sub(${id})">Uložit splnění</button><button class="ghost">Zrušit</button></div></form>`;$('#dlg').showModal();gps()}
+function locMap(){navigator.geolocation?.watchPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];if(!meM){meC=L.circle(ll,{radius:p.coords.accuracy,color:'#2563eb',fillOpacity:.12,weight:1,interactive:false}).addTo(map);meM=L.circleMarker(ll,{radius:7,color:'#fff',weight:2,fillColor:'#2563eb',fillOpacity:1,interactive:false}).addTo(map)}else{meM.setLatLng(ll);meC.setLatLng(ll).setRadius(p.coords.accuracy)}},()=>{},{enableHighAccuracy:true,maximumAge:5000})}function gps(){const b=document.querySelector('#dlg button.ghost');if(b)b.textContent='Zjišťuji...';navigator.geolocation?.getCurrentPosition(p=>{const n=where(p.coords.latitude,p.coords.longitude);if(n)$('#dn').value=n;if(b)b.textContent=n?'Zjištěno: Praha '+n:'Mimo Prahu'},e=>{if(b)b.textContent='Chyba GPS: '+e.message},{timeout:10000})}
+async function sub(id){await api('complete','POST',{card:id,n:+$('#dn').value,pts:+$('#dp').value||0,note:$('#dt').value});$('#dlg').close();refresh()}
+async function disc(id){if(confirm('Zahodit kartu?')){await api('discard','POST',{card:id});S.seen=(S.seen||[]).filter(x=>x!=id);save();refresh()}}
+async function mull(){if(confirm('Vyměnit celou ruku? Platí penalizace.')){await api('mulligan','POST');S.seen=[];save();refresh()}}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{['map','hand','mx','feed'].forEach(k=>$('#t-'+k).hidden=k!=b.dataset.t);document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x==b));map?.invalidateSize()});
+$('#lf').onsubmit=async e=>{e.preventDefault();S={team:+$('#tm').value,pin:$('#pn').value};try{await api('login','POST',{name:$('#nm').value})}catch{S={};return}save();refresh()};
+// ---- admin ----
+const trow=t=>`<div class="row"><input type="hidden" value="${t.id}"><input placeholder="Název" value="${E(t.name)}" style="flex:1"><input type="color" value="${t.color}" style="width:56px"><input placeholder="PIN" value="${E(t.pin)}" style="width:90px"></div>`;
+async function adminLogin(){S.adm=$('#ap').value;save();try{await api('admin/check');refresh()}catch{S.adm='';save()}}
+async function adminRender(){const A=$('#adm');A.hidden=false;
+ if(!S.adm){A.innerHTML='<h1>Správa hry</h1><input id="ap" type="password" placeholder="Admin heslo"><button onclick="adminLogin()">Přihlásit</button>';return}
+ const AT=await api('admin/teams'),c=ST.cfg,e=c.end?new Date(c.end*1000-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16):'',to=AT.map(t=>`<option value="${t.id}">${E(t.name)}</option>`).join('');
+ A.innerHTML=`<h1>Správa hry</h1><h2>Týmy</h2><div id="tl">${AT.map(trow).join('')}</div><div class="row"><button class="ghost" onclick="tl.insertAdjacentHTML('beforeend',trow({id:'',name:'',color:'#7c3aed',pin:''}))">Přidat tým</button><button onclick="saveT()">Uložit týmy</button></div>
+ <h2>Pravidla a čas</h2><label>Konec hry<input id="en" type="datetime-local" value="${e}"></label><label>Zahození karty<select id="cm"><option value="cooldown"${c.discard_mode=='cooldown'?' selected':''}>cooldown</option><option value="return"${c.discard_mode=='return'?' selected':''}>vrátit do balíčku</option></select></label><label>Cooldown po zahození (min)<input id="c1" type="number" value="${c.discard_cd/60}"></label><label>Cooldown po výměně ruky (min)<input id="c2" type="number" value="${c.mull_cd/60}"></label><label>Penalizace za výměnu ruky (body)<input id="mp" type="number" value="${c.mull_pen}"></label><button onclick="saveC()">Uložit pravidla</button>
+ <h2>Cooldown</h2><div class="row">${AT.map(t=>`<button class="ghost" onclick="api('admin/cooldown','POST',{team:${t.id}}).then(refresh)">Zrušit: ${E(t.name)}</button>`).join('')}</div>
+ <h2>Úprava bodů</h2><div class="row"><select id="at" style="flex:1">${to}</select><input id="an" type="number" min="1" max="22" placeholder="Praha" style="width:90px"><input id="ad" type="number" placeholder="± body" style="width:100px"><button onclick="adj()">Použít</button></div>
+ <h2>Rozlohy</h2><div class="row"><input id="rn" type="number" min="1" max="22" placeholder="Praha" style="width:90px"><input id="ra" type="number" step="0.01" placeholder="km²" style="width:100px"><button onclick="area()">Uložit</button></div>
+ <h2>Balíček úkolů</h2><input type="file" onchange="this.files[0].text().then(t=>$('#ci').value=t)"><textarea id="ci" rows="5" placeholder="JSON nebo CSV: title,descr,pts,cat,var"></textarea><div class="row"><select id="cf" style="width:100px"><option>json</option><option>csv</option></select><label><input id="cr" type="checkbox" style="width:auto"> nahradit</label><button onclick="imp()">Importovat</button><button class="ghost" onclick="exp()">Export JSON</button></div>
+ <h2>Log</h2>${ST.log.map(l=>`<p class="ev">${hm(l.ts)} – ${E(l.txt)} <button class="ghost" onclick="api('admin/log/${l.id}','DELETE').then(refresh)">×</button></p>`).join('')}
+ <h2>Nová hra</h2><button class="ghost" onclick="if(confirm('Smazat všechny body a log?'))api('admin/reset','POST').then(refresh)">Resetovat hru</button> <button class="ghost" onclick="location.href='/'">Zpět do hry</button>`}
+async function saveT(){await api('admin/teams','PUT',[...document.querySelectorAll('#tl .row')].map(r=>{const i=r.querySelectorAll('input');return{id:+i[0].value||0,name:i[1].value,color:i[2].value,pin:i[3].value}}).filter(t=>t.name));refresh()}
+async function saveC(){const v=i=>$('#'+i).value;await api('admin/cfg','PUT',{discard_mode:v('cm'),discard_cd:v('c1')*60,mull_cd:v('c2')*60,mull_pen:+v('mp'),end:v('en')?Math.floor(new Date(v('en')).getTime()/1000):0});refresh()}
+async function adj(){await api('admin/adjust','POST',{team:+$('#at').value,n:+$('#an').value,delta:+$('#ad').value});refresh()}
+async function area(){await api('admin/district','PUT',{n:+$('#rn').value,area:+$('#ra').value});refresh()}
+async function imp(){const r=await api('admin/cards','POST',{fmt:$('#cf').value,data:$('#ci').value,replace:$('#cr').checked});alert('Importováno: '+r.n)}
+async function exp(){const j=await api('admin/cards'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,1)],{type:'application/json'}));a.download='ukoly.json';a.click()}
+(async()=>{GJ=await fetch('/api/geo').then(r=>r.ok?r.json():null).catch(()=>null);await refresh();if(!ADMIN){new EventSource('/api/stream').onmessage=()=>refresh();setInterval(refresh,20000);setInterval(tick,1000)}})();
+</script></body></html>

@@ -1,0 +1,8 @@
+services:
+  boj:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      - ADMIN_PASSWORD=Lopata123
+    volumes: ["./data:/data"]
+    restart: unless-stopped
