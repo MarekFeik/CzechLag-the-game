@@ -1,0 +1,72 @@
+[
+ {
+  "title": "Nejvyšší budova",
+  "descr": "Vyfoť celý tým před nejvyšší budovou v obvodu.",
+  "pts": 150,
+  "cat": "foto",
+  "var": 0
+ },
+ {
+  "title": "Tramvají napříč",
+  "descr": "Projeď obvod tramvají z jedné strany na druhou.",
+  "pts": 300,
+  "cat": "doprava",
+  "var": 0
+ },
+ {
+  "title": "Socha zvířete",
+  "descr": "Najdi sochu zvířete a vyfoť se s ní.",
+  "pts": 120,
+  "cat": "foto",
+  "var": 0
+ },
+ {
+  "title": "Místní zmrzlina",
+  "descr": "Kup zmrzlinu v obvodu a sněz ji na místě.",
+  "pts": 100,
+  "cat": "jídlo",
+  "var": 0
+ },
+ {
+  "title": "Nejvyšší bod",
+  "descr": "Vylez na nejvyšší bod obvodu, který najdeš.",
+  "pts": 250,
+  "cat": "pohyb",
+  "var": 0
+ },
+ {
+  "title": "Pamětní deska",
+  "descr": "Najdi pamětní desku a přečti nahlas jméno.",
+  "pts": 100,
+  "cat": "kultura",
+  "var": 0
+ },
+ {
+  "title": "Nejmenší kavárna",
+  "descr": "Najdi nejmenší kavárnu v obvodu a dej si v ní kávu.",
+  "pts": 150,
+  "cat": "jídlo",
+  "var": 0
+ },
+ {
+  "title": "Tři zastávky pěšky",
+  "descr": "Projdi pěšky tři zastávky MHD a vyfoť jejich názvy.",
+  "pts": 180,
+  "cat": "pohyb",
+  "var": 0
+ },
+ {
+  "title": "Hřiště výzva",
+  "descr": "10 shybů nebo 20 dřepů na hřišti, celý tým.",
+  "pts": 200,
+  "cat": "pohyb",
+  "var": 0
+ },
+ {
+  "title": "Most Wanted",
+  "descr": "Výzva podle domluvy s ostatními týmy (body 0–1000).",
+  "pts": 0,
+  "cat": "speciál",
+  "var": 1
+ }
+]
