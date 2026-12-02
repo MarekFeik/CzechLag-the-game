@@ -32,6 +32,9 @@ boj-o-prahu/
 ├── static/
 │   ├── index.html        # Single-page aplikace (hra i administrace)
 │   └── manifest.json     # Konfigurace pro instalaci jako mobilní PWA
+├── srcipts/
+│   ├── build_geojson.py  # Převedení souřadnic do WGS84 a uložení
+│   └── fetch_ruian.py    # Stáhnutí a filtrace dat o městských částech
 ├── data/                 # Perzistentní Docker volume (není verzováno v Gitu)
 │   ├── game.db           # SQLite databáze se stavem hry, týmy a kartami
 │   └── praha.geojson     # GeoJSON hranice 22 správních obvodů Prahy
