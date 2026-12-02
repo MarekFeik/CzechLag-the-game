@@ -2,6 +2,8 @@
 
 Real-time webová aplikace (PWA) pro terénní strategickou hru po Praze, inspirovaná formátem *Jet Lag: The Game*. Aplikace řídí celý průběh hry bez nutnosti centrálního Game Mastera – spravuje týmové karty úkolů, počítá body v jednotlivých pražských obvodech, vyhodnocuje územní převahu a v reálném čase synchronizuje stav mezi všemi hráči.
 
+https://instances-tall-outer-administrator.trycloudflare.com/
+
 ---
 
 ## Hlavní funkce
